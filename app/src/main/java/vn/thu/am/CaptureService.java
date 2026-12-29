@@ -24,7 +24,7 @@ import java.util.List;
 /**
  * Foreground Service giữ nguyên cơ chế thu âm đã chạy ổn định trên máy thật:
  * MediaProjection + AudioPlaybackCapture, 16 kHz mono PCM16.
- * Chặng 2: SenseVoice int8 + Pinyin + dịch offline Trung -> Việt (ML Kit).
+ * Chặng 2: Whisper Base int8 (HanziiTube 8-15s) + Pinyin + dịch Edge/ML Kit.
  */
 public class CaptureService extends Service {
     public static final String EXTRA_VAD_PRESET = "vad_preset";
@@ -90,7 +90,7 @@ public class CaptureService extends Service {
 
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL_ID, "Thu âm và nhận dạng", NotificationManager.IMPORTANCE_LOW));
-        startForeground(1, note("Đang khởi tạo SenseVoice…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        startForeground(1, note("Đang khởi tạo Whisper Base…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
 
         if (intent == null) {
             setStatus("Lỗi: Không nhận được dữ liệu quyền thu âm màn hình.", true);
@@ -264,7 +264,7 @@ public class CaptureService extends Service {
             pipeline.setSessionStartElapsedMs(startMs);
 
             record.startRecording();
-            setStatus("Đang nghe · SenseVoice int8 · VAD " + vadPreset.label, false);
+            setStatus("Đang nghe · Whisper Base int8 · " + vadPreset.label, false);
             nm.notify(1, note("Đang nghe…"));
 
             short[] frame = new short[SpeechPipeline.VAD_WINDOW_SIZE];

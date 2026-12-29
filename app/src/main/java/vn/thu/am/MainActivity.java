@@ -38,7 +38,7 @@ import java.util.Locale;
 
 /**
  * Giao diện Chặng 2 (tối ưu chia đôi màn hình dọc/ngang & xoay máy trên Xiaomi Poco Pad):
- * - Chỉ giữ SenseVoice int8 + Silero VAD (2 chế độ Phim nhanh <=8s / Bình thường <=12s)
+ * - Dùng Whisper Base int8 (mặc định cắt câu kiểu HanziiTube 8-15s + lọc ảo giác)
  * - Hiển thị Chữ Hán + Pinyin có dấu + Dịch Trung->Việt offline (ML Kit)
  * - Nút "✨ Gemini" trên từng câu để dịch lại bằng Gemini API (key tự nhập trong Cài đặt)
  * - Nút "Xuất" để trích file phụ đề .srt hoặc .txt
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
 
-    private SpeechPipeline.VadPreset selectedVad = SpeechPipeline.VadPreset.FAST_MOVIE;
+    private SpeechPipeline.VadPreset selectedVad = SpeechPipeline.VadPreset.HANZII_LONG;
     private boolean showPinyin = true;
     private boolean showTranslation = true;
     private String pendingExportContent = "";
@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private Button btnClear;
     private Button btnVadFast;
     private Button btnVadNormal;
+    private Button btnVadHanzii;
     private ScrollView scrollView;
     private LinearLayout listContainer;
     private TextView emptyHintView;
@@ -128,11 +129,11 @@ public class MainActivity extends Activity {
     }
 
     private void loadPrefs() {
-        String vadName = prefs.getString(PREF_VAD_PRESET, SpeechPipeline.VadPreset.FAST_MOVIE.name());
+        String vadName = prefs.getString(PREF_VAD_PRESET, SpeechPipeline.VadPreset.HANZII_LONG.name());
         try {
             selectedVad = SpeechPipeline.VadPreset.valueOf(vadName);
         } catch (IllegalArgumentException e) {
-            selectedVad = SpeechPipeline.VadPreset.FAST_MOVIE;
+            selectedVad = SpeechPipeline.VadPreset.HANZII_LONG;
         }
         showPinyin = prefs.getBoolean(PREF_SHOW_PINYIN, true);
         showTranslation = prefs.getBoolean(PREF_SHOW_TRANS, true);
@@ -172,7 +173,7 @@ public class MainActivity extends Activity {
         titleBox.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Chặng 2 · SenseVoice · Pinyin · Edge");
+        subtitle.setText("Chặng 2 · Whisper Base · Pinyin · Edge");
         subtitle.setTextColor(COLOR_TEXT_SUB);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         titleBox.addView(subtitle);
@@ -200,16 +201,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(dp(58), LinearLayout.LayoutParams.WRAP_CONTENT);
         vadRow.addView(vadLabel, lblLp);
 
-        btnVadFast = makeCompactButton("Phim nhanh (≤8s)", COLOR_CHIP_ACTIVE, Color.WHITE);
-        btnVadNormal = makeCompactButton("Bình thường (≤12s)", COLOR_CHIP_INACTIVE, COLOR_TEXT_MAIN);
+        btnVadFast = makeCompactButton("Nhanh ≤8s", COLOR_CHIP_ACTIVE, Color.WHITE);
+        btnVadNormal = makeCompactButton("Vừa ≤12s", COLOR_CHIP_INACTIVE, COLOR_TEXT_MAIN);
+        btnVadHanzii = makeCompactButton("Hanzii 8–15s", COLOR_CHIP_INACTIVE, COLOR_TEXT_MAIN);
         btnVadFast.setOnClickListener(v -> selectVad(SpeechPipeline.VadPreset.FAST_MOVIE));
         btnVadNormal.setOnClickListener(v -> selectVad(SpeechPipeline.VadPreset.NORMAL));
+        btnVadHanzii.setOnClickListener(v -> selectVad(SpeechPipeline.VadPreset.HANZII_LONG));
 
         LinearLayout.LayoutParams chipLp1 = new LinearLayout.LayoutParams(0, dp(34), 1f);
-        chipLp1.rightMargin = dp(6);
+        chipLp1.rightMargin = dp(4);
         LinearLayout.LayoutParams chipLp2 = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        chipLp2.rightMargin = dp(4);
+        LinearLayout.LayoutParams chipLp3 = new LinearLayout.LayoutParams(0, dp(34), 1.15f);
         vadRow.addView(btnVadFast, chipLp1);
         vadRow.addView(btnVadNormal, chipLp2);
+        vadRow.addView(btnVadHanzii, chipLp3);
         root.addView(vadRow, vadRowLp);
 
         // 3. Hàng nút điều khiển: Bắt đầu / Dừng / Xuất / Xóa
@@ -310,16 +316,22 @@ public class MainActivity extends Activity {
     private void refreshVadButtons() {
         boolean running = CaptureService.isRunning;
         boolean fast = selectedVad == SpeechPipeline.VadPreset.FAST_MOVIE;
+        boolean normal = selectedVad == SpeechPipeline.VadPreset.NORMAL;
+        boolean hanzii = selectedVad == SpeechPipeline.VadPreset.HANZII_LONG;
 
         btnVadFast.setBackground(roundBg(fast ? COLOR_CHIP_ACTIVE : COLOR_CHIP_INACTIVE, 8, 0));
         btnVadFast.setTextColor(fast ? Color.WHITE : COLOR_TEXT_MAIN);
-        btnVadNormal.setBackground(roundBg(!fast ? COLOR_CHIP_ACTIVE : COLOR_CHIP_INACTIVE, 8, 0));
-        btnVadNormal.setTextColor(!fast ? Color.WHITE : COLOR_TEXT_MAIN);
+        btnVadNormal.setBackground(roundBg(normal ? COLOR_CHIP_ACTIVE : COLOR_CHIP_INACTIVE, 8, 0));
+        btnVadNormal.setTextColor(normal ? Color.WHITE : COLOR_TEXT_MAIN);
+        btnVadHanzii.setBackground(roundBg(hanzii ? COLOR_CHIP_ACTIVE : COLOR_CHIP_INACTIVE, 8, 0));
+        btnVadHanzii.setTextColor(hanzii ? Color.WHITE : COLOR_TEXT_MAIN);
 
         btnVadFast.setEnabled(!running);
         btnVadNormal.setEnabled(!running);
+        btnVadHanzii.setEnabled(!running);
         btnVadFast.setAlpha(running ? 0.55f : 1f);
         btnVadNormal.setAlpha(running ? 0.55f : 1f);
+        btnVadHanzii.setAlpha(running ? 0.55f : 1f);
     }
 
     private void updateUi() {
