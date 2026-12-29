@@ -24,12 +24,12 @@ import java.util.List;
 /**
  * Foreground Service giữ nguyên cơ chế thu âm đã chạy ổn định trên máy thật:
  * MediaProjection + AudioPlaybackCapture, 16 kHz mono PCM16.
- * Chặng 2: Whisper Base int8 (HanziiTube 8-15s) + Pinyin + dịch Edge/ML Kit.
+ * Chặng 2: SenseVoice int8 (HSK / Chặng 3-4) + Pinyin + dịch Edge/ML Kit.
  */
 public class CaptureService extends Service {
     public static final String EXTRA_VAD_PRESET = "vad_preset";
 
-    private static final int MAX_ENTRIES = 600;
+    private static final int MAX_ENTRIES = 5000;
     private static final String CHANNEL_ID = "thu";
 
     public static final List<SubtitleEntry> entries = Collections.synchronizedList(new ArrayList<>());
@@ -38,6 +38,7 @@ public class CaptureService extends Service {
     public static volatile boolean translateError = false;
     public static volatile boolean isError = false;
     public static volatile boolean isRunning = false;
+    public static volatile boolean finishing = false;
     public static volatile int dataVersion = 0;
 
     public static volatile int lastPeak = 0;
@@ -86,11 +87,12 @@ public class CaptureService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
+        CrashHandler.install(this);
         if (running) return START_NOT_STICKY;
 
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL_ID, "Thu âm và nhận dạng", NotificationManager.IMPORTANCE_LOW));
-        startForeground(1, note("Đang khởi tạo Whisper Base…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        startForeground(1, note("Đang khởi tạo SenseVoice…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
 
         if (intent == null) {
             setStatus("Lỗi: Không nhận được dữ liệu quyền thu âm màn hình.", true);
@@ -210,12 +212,18 @@ public class CaptureService extends Service {
 
                 @Override
                 public void onSubtitle(SubtitleEntry entry) {
+                    boolean droppedOldest = false;
                     synchronized (entries) {
                         entries.add(entry);
                         while (entries.size() > MAX_ENTRIES) {
                             entries.remove(0);
+                            droppedOldest = true;
                         }
                     }
+                    if (droppedOldest) {
+                        setStatus("Đã đạt giới hạn " + MAX_ENTRIES + " câu — các câu đầu đã bị đẩy ra. Hãy bấm Lưu bài để giữ toàn bộ.", true);
+                    }
+                    saveDraftAsync();
                     dataVersion++;
                     if (running) {
                         nm.notify(1, note("#" + entry.index + " (" + entry.processMs + " ms): " + entry.text));
@@ -230,6 +238,7 @@ public class CaptureService extends Service {
                                     entry.translation = translatedText;
                                     entry.translationSource = sourceTag;
                                     dataVersion++;
+                                    saveDraftAsync();
                                 }
                             }
 
@@ -254,6 +263,21 @@ public class CaptureService extends Service {
                 }
             });
 
+            int startIdx;
+            long offsetMs = 0L;
+            synchronized (entries) {
+                if (entries.isEmpty()) {
+                    LessonStore.clearTempClips(this);
+                    startIdx = 0;
+                } else {
+                    SubtitleEntry last = entries.get(entries.size() - 1);
+                    startIdx = last.index;
+                    offsetMs = last.endMs;
+                }
+            }
+            String sessionTag = String.valueOf(System.currentTimeMillis());
+            pipeline.setTempClipsDir(LessonStore.getTempClipsDir(this), sessionTag, startIdx);
+            pipeline.setTimeOffsetMs(offsetMs);
             pipeline.init();
             if (!running) {
                 return;
@@ -264,7 +288,7 @@ public class CaptureService extends Service {
             pipeline.setSessionStartElapsedMs(startMs);
 
             record.startRecording();
-            setStatus("Đang nghe · Whisper Base int8 · " + vadPreset.label, false);
+            setStatus("Đang nghe · SenseVoice int8 · " + vadPreset.label, false);
             nm.notify(1, note("Đang nghe…"));
 
             short[] frame = new short[SpeechPipeline.VAD_WINDOW_SIZE];
@@ -297,7 +321,10 @@ public class CaptureService extends Service {
 
             if (pipeline != null) {
                 pipeline.flush();
+                pipeline.release();
+                pipeline = null;
             }
+            saveDraftAsync();
         } catch (Throwable t) {
             setStatus("Lỗi: " + SpeechPipeline.safeMessage(t), true);
             nm.notify(1, note("Lỗi: " + SpeechPipeline.safeMessage(t)));
@@ -337,17 +364,24 @@ public class CaptureService extends Service {
             }
             projection = null;
         }
-        if (captureThread != null) {
+        // Chờ xử lý nốt ở luồng nền để không làm đơ giao diện
+        final Thread worker = captureThread;
+        final TranslationHelper helper = translationHelper;
+        captureThread = null;
+        finishing = true;
+        new Thread(() -> {
             try {
-                captureThread.join(2500);
+                if (worker != null) worker.join(60000);
             } catch (InterruptedException ignored) {
             }
-            captureThread = null;
-        }
-        if (translationHelper != null) {
-            translationHelper.close();
-            translationHelper = null;
-        }
+            if (helper != null) helper.close();
+            finishing = false;
+            dataVersion++;
+        }, "CaptureFinishThread").start();
         super.onDestroy();
+    }
+
+    private void saveDraftAsync() {
+        LessonStore.saveDraftAsync(this);
     }
 }

@@ -8,13 +8,14 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
-import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
 import com.k2fsa.sherpa.onnx.SpeechSegment;
 import com.k2fsa.sherpa.onnx.Vad;
 import com.k2fsa.sherpa.onnx.VadModelConfig;
 
+import java.io.File;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -43,9 +44,8 @@ public class SpeechPipeline {
     private static final float HANZII_MIN_VOICED_RATIO = 0.12f;      // tối thiểu 12% khung có tiếng
 
     private static final String VAD_ASSET = "silero_vad.onnx";
-    private static final String WH_ENCODER_ASSET = "whisper-base/base-encoder.int8.onnx";
-    private static final String WH_DECODER_ASSET = "whisper-base/base-decoder.int8.onnx";
-    private static final String WH_TOKENS_ASSET = "whisper-base/base-tokens.txt";
+    private static final String SV_MODEL_ASSET = "sense-voice/model.int8.onnx";
+    private static final String SV_TOKENS_ASSET = "sense-voice/tokens.txt";
 
     // Lọc thẻ đặc biệt nếu model còn sót (vd: <|zh|>, <|NEUTRAL|>, <|Speech|>)
     private static final Pattern META_TAG_PATTERN = Pattern.compile("<\\|[^|]+\\|>");
@@ -109,6 +109,8 @@ public class SpeechPipeline {
     private final AssetManager assets;
     private final VadPreset vadPreset;
     private final Listener listener;
+    private File tempClipsDir;
+    private String sessionTag = "s0";
     private final ArrayBlockingQueue<SpeechTask> queue = new ArrayBlockingQueue<>(MAX_QUEUE_SIZE);
     private final AtomicInteger droppedCount = new AtomicInteger(0);
 
@@ -125,6 +127,8 @@ public class SpeechPipeline {
     private int trailingSilenceSamples = 0;
 
     private int sentenceCount = 0;
+    private int processedCount = 0;
+    private long timeOffsetMs = 0L;
     private long totalProcessMs = 0;
     private long lastProcessMs = 0;
 
@@ -134,6 +138,16 @@ public class SpeechPipeline {
         this.listener = listener;
     }
 
+    public void setTempClipsDir(File dir, String sessionTag, int startingSentenceIndex) {
+        this.tempClipsDir = dir;
+        this.sessionTag = (sessionTag != null && !sessionTag.isEmpty()) ? sessionTag : String.valueOf(System.currentTimeMillis());
+        this.sentenceCount = Math.max(0, startingSentenceIndex);
+    }
+
+    public void setTimeOffsetMs(long offsetMs) {
+        this.timeOffsetMs = Math.max(0L, offsetMs);
+    }
+
     public void setSessionStartElapsedMs(long elapsedMs) {
         this.sessionStartElapsedMs = elapsedMs;
     }
@@ -141,13 +155,12 @@ public class SpeechPipeline {
     public void init() throws Exception {
         if (initialized) return;
 
-        listener.onStateChanged("Đang kiểm tra mô hình Whisper Base int8…", false);
+        listener.onStateChanged("Đang kiểm tra mô hình SenseVoice int8…", false);
         if (!vadPreset.useHanziiChunking) {
             requireAsset(VAD_ASSET, "Thiếu file silero_vad.onnx trong app. Hãy kiểm tra bước tải mô hình trên GitHub Actions.");
         }
-        requireAsset(WH_ENCODER_ASSET, "Thiếu file whisper-base/base-encoder.int8.onnx trong app.");
-        requireAsset(WH_DECODER_ASSET, "Thiếu file whisper-base/base-decoder.int8.onnx trong app.");
-        requireAsset(WH_TOKENS_ASSET, "Thiếu file whisper-base/base-tokens.txt trong app.");
+        requireAsset(SV_MODEL_ASSET, "Thiếu file sense-voice/model.int8.onnx trong app.");
+        requireAsset(SV_TOKENS_ASSET, "Thiếu file sense-voice/tokens.txt trong app.");
 
         if (!vadPreset.useHanziiChunking) {
             listener.onStateChanged("Đang nạp Silero VAD (" + vadPreset.label + ")…", false);
@@ -170,17 +183,15 @@ public class SpeechPipeline {
             listener.onStateChanged("Đang bật cắt câu kiểu HanziiTube (8–15s)…", false);
         }
 
-        listener.onStateChanged("Đang nạp Whisper Base int8…", false);
-        OfflineWhisperModelConfig wh = new OfflineWhisperModelConfig();
-        wh.setEncoder(WH_ENCODER_ASSET);
-        wh.setDecoder(WH_DECODER_ASSET);
-        wh.setLanguage("zh");
-        wh.setTask("transcribe");
-        wh.setTailPaddings(1000);
+        listener.onStateChanged("Đang nạp SenseVoice int8…", false);
+        OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
+        sv.setModel(SV_MODEL_ASSET);
+        sv.setLanguage("zh");
+        sv.setUseInverseTextNormalization(true);
 
         OfflineModelConfig modelConfig = new OfflineModelConfig();
-        modelConfig.setWhisper(wh);
-        modelConfig.setTokens(WH_TOKENS_ASSET);
+        modelConfig.setSenseVoice(sv);
+        modelConfig.setTokens(SV_TOKENS_ASSET);
         modelConfig.setNumThreads(4);
         modelConfig.setProvider("cpu");
         modelConfig.setDebug(false);
@@ -198,7 +209,7 @@ public class SpeechPipeline {
 
         running = true;
         initialized = true;
-        workerThread = new Thread(this::runWorker, "AsrWorker-WH");
+        workerThread = new Thread(this::runWorker, "AsrWorker-SV");
         workerThread.setPriority(Thread.NORM_PRIORITY);
         workerThread.start();
     }
@@ -376,6 +387,7 @@ public class SpeechPipeline {
 
                 lastProcessMs = elapsedMs;
                 totalProcessMs += elapsedMs;
+                processedCount++;
 
                 if (!text.isEmpty() && !isHallucinatedText(text)) {
                     sentenceCount++;
@@ -383,16 +395,23 @@ public class SpeechPipeline {
                     long durationMs = (long) (durationSec * 1000f);
                     long startMs = Math.max(0L, task.endElapsedMs - durationMs);
                     String pinyin = TranslationHelper.toPinyin(text);
-                    listener.onSubtitle(new SubtitleEntry(
+                    SubtitleEntry entry = new SubtitleEntry(
                             sentenceCount,
                             text,
                             pinyin,
-                            startMs,
-                            task.endElapsedMs,
-                            formatElapsed(startMs),
+                            timeOffsetMs + startMs,
+                            timeOffsetMs + task.endElapsedMs,
+                            formatElapsed(timeOffsetMs + startMs),
                             durationSec,
                             elapsedMs
-                    ));
+                    );
+                    if (tempClipsDir != null) {
+                        File wavFile = new File(tempClipsDir, String.format(Locale.US, "tmp_%s_%04d.wav", sessionTag, sentenceCount));
+                        if (WavUtil.saveFloatPcmToWav(task.samples, SAMPLE_RATE, wavFile)) {
+                            entry.audioPath = wavFile.getAbsolutePath();
+                        }
+                    }
+                    listener.onSubtitle(entry);
                 }
                 notifyStats();
             } catch (Throwable t) {
@@ -409,16 +428,16 @@ public class SpeechPipeline {
     }
 
     private void notifyStats() {
-        long avg = sentenceCount > 0 ? totalProcessMs / sentenceCount : 0;
+        long avg = processedCount > 0 ? totalProcessMs / processedCount : 0;
         listener.onStatsChanged(queue.size(), droppedCount.get(), lastProcessMs, avg);
     }
 
     public void release() {
+        // Đợi luồng worker xử lý nốt toàn bộ câu còn lại trong hàng đợi (từ flush()) trước khi giải phóng recognizer
         running = false;
         if (workerThread != null) {
             try {
-                workerThread.interrupt();
-                workerThread.join(1500);
+                workerThread.join(15000);
             } catch (InterruptedException ignored) {
             }
             workerThread = null;

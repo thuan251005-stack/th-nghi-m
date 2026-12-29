@@ -108,10 +108,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashHandler.install(this);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         loadPrefs();
 
         buildUi();
+        restoreDraft();
+        showLastCrashIfAny();
         requestNotifIfNeeded();
         updateUi();
     }
@@ -126,6 +129,23 @@ public class MainActivity extends Activity {
     protected void onPause() {
         handler.removeCallbacks(refreshTask);
         super.onPause();
+    }
+
+    private void restoreDraft() {
+        if (CaptureService.isRunning || CaptureService.finishing) return;
+        synchronized (CaptureService.entries) {
+            if (!CaptureService.entries.isEmpty()) return;
+            CaptureService.entries.addAll(LessonStore.loadDraft(this));
+            if (CaptureService.entries.isEmpty()) return;
+        }
+        CaptureService.dataVersion++;
+        CaptureService.status = "Đã khôi phục bản nháp chưa lưu.";
+    }
+
+    private boolean stillFinishing() {
+        if (!CaptureService.finishing) return false;
+        Toast.makeText(this, "Đang xử lý nốt các câu cuối, chờ vài giây rồi thử lại.", Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private void loadPrefs() {
@@ -173,11 +193,25 @@ public class MainActivity extends Activity {
         titleBox.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Chặng 2 · Whisper Base · Pinyin · Edge");
+        subtitle.setText("Chặng 3–4 · SenseVoice · Pinyin · Luyện tập");
         subtitle.setTextColor(COLOR_TEXT_SUB);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         titleBox.addView(subtitle);
         header.addView(titleBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnSaveLesson = makeCompactButton("Lưu bài", COLOR_CHIP_ACTIVE, Color.WHITE);
+        btnSaveLesson.setOnClickListener(v -> showSaveLessonDialog());
+        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
+        saveLp.rightMargin = dp(4);
+        header.addView(btnSaveLesson, saveLp);
+
+        Button btnLessons = makeCompactButton("Bài học", COLOR_CHIP_INACTIVE, COLOR_TEXT_MAIN);
+        btnLessons.setOnClickListener(v -> startActivity(new Intent(this, LessonListActivity.class)));
+        LinearLayout.LayoutParams lesLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
+        lesLp.rightMargin = dp(4);
+        header.addView(btnLessons, lesLp);
 
         Button btnSettings = makeCompactButton("Cài đặt", COLOR_CHIP_INACTIVE, COLOR_TEXT_MAIN);
         btnSettings.setOnClickListener(v -> showSettingsDialog());
@@ -234,8 +268,18 @@ public class MainActivity extends Activity {
         btnStop.setOnClickListener(v -> stopService(new Intent(this, CaptureService.class)));
         btnExport.setOnClickListener(v -> showExportDialog());
         btnClear.setOnClickListener(v -> {
-            CaptureService.clearEntries();
-            updateUi();
+            if (stillFinishing()) return;
+            new AlertDialog.Builder(this)
+                    .setTitle("Xóa toàn bộ câu?")
+                    .setMessage("Các câu và audio chưa lưu thành bài học sẽ mất.")
+                    .setPositiveButton("Xóa", (d, w) -> {
+                        CaptureService.clearEntries();
+                        if (!CaptureService.isRunning) LessonStore.clearTempClips(this);
+                        LessonStore.clearDraft(this);
+                        updateUi();
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
         });
 
         LinearLayout.LayoutParams pStart = new LinearLayout.LayoutParams(0, dp(40), 1.4f);
@@ -500,6 +544,7 @@ public class MainActivity extends Activity {
                 e.translation = translatedText;
                 e.translationSource = sourceTag;
                 CaptureService.dataVersion++;
+                LessonStore.saveDraftAsync(MainActivity.this);
                 handler.post(() -> updateUi());
             }
 
@@ -620,6 +665,7 @@ public class MainActivity extends Activity {
     }
 
     private void startFlow() {
+        if (stillFinishing()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
             return;
@@ -706,5 +752,56 @@ public class MainActivity extends Activity {
     private int dp(int v) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private void showSaveLessonDialog() {
+        if (stillFinishing()) return;
+        List<SubtitleEntry> snapshot;
+        synchronized (CaptureService.entries) {
+            snapshot = new ArrayList<>(CaptureService.entries);
+        }
+        if (snapshot.isEmpty()) {
+            Toast.makeText(this, "Chưa có câu nào để lưu.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setHint("Ví dụ: HSK 3 - Bài 5");
+        new AlertDialog.Builder(this)
+                .setTitle("Lưu thành bài học (" + snapshot.size() + " câu)")
+                .setMessage("Sẽ lưu chữ Hán, Pinyin, bản dịch và file âm thanh của từng câu.")
+                .setView(input)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    try {
+                        LessonStore.Lesson saved = LessonStore.saveNewLesson(
+                                this, input.getText().toString(), snapshot);
+                        LessonStore.clearDraft(this);
+                        Toast.makeText(this, "Đã lưu: " + saved.title, Toast.LENGTH_SHORT).show();
+                        Intent i = new Intent(this, LessonDetailActivity.class);
+                        i.putExtra(LessonDetailActivity.EXTRA_LESSON_ID, saved.id);
+                        startActivity(i);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Lỗi lưu bài: " + SpeechPipeline.safeMessage(e), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void showLastCrashIfAny() {
+        String trace = CrashHandler.consumeLastCrash(this);
+        if (trace == null || trace.isEmpty()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Phát hiện lỗi ở lần chạy trước")
+                .setMessage(trace)
+                .setPositiveButton("Sao chép", (d, w) -> {
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", trace));
+                        Toast.makeText(this, "Đã sao chép log lỗi.", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 }

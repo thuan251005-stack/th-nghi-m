@@ -22,6 +22,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Hỗ trợ Chặng 2:
@@ -186,6 +187,83 @@ public class TranslationHelper {
                 });
     }
 
+    public static void askGemini(String apiKey, String modelName, String prompt, TranslateCallback cb) {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String cleanKey = apiKey != null ? apiKey.trim() : "";
+                if (cleanKey.isEmpty()) {
+                    cb.onError("Chưa nhập Gemini API key. Hãy mở nút Cài đặt ở màn hình chính để nhập.");
+                    return;
+                }
+                String model = (modelName != null && !modelName.trim().isEmpty())
+                        ? modelName.trim()
+                        : DEFAULT_GEMINI_MODEL;
+
+                String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+                        + model + ":generateContent";
+                URL url = new URL(endpoint);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(25000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setRequestProperty("x-goog-api-key", cleanKey);
+
+                JSONObject part = new JSONObject().put("text", prompt);
+                JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
+                JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
+
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                }
+
+                int code = conn.getResponseCode();
+                InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                String respText = readAll(is);
+
+                if (code < 200 || code >= 300) {
+                    if (code == 400 || code == 401 || code == 403) {
+                        cb.onError("API key hoặc model không hợp lệ (HTTP " + code + ").");
+                    } else if (code == 429) {
+                        cb.onError("Vượt giới hạn tốc độ Gemini (HTTP 429). Chờ một chút rồi thử lại.");
+                    } else {
+                        cb.onError("Gemini lỗi HTTP " + code + ": " + shortSnippet(respText));
+                    }
+                    return;
+                }
+
+                JSONObject json = new JSONObject(respText);
+                JSONArray candidates = json.optJSONArray("candidates");
+                if (candidates == null || candidates.length() == 0) {
+                    cb.onError("Gemini không trả về phản hồi.");
+                    return;
+                }
+                JSONObject c0 = candidates.getJSONObject(0);
+                JSONObject contentObj = c0.optJSONObject("content");
+                JSONArray parts = contentObj != null ? contentObj.optJSONArray("parts") : null;
+                if (parts == null || parts.length() == 0) {
+                    cb.onError("Phản hồi Gemini trống.");
+                    return;
+                }
+                String reply = parts.getJSONObject(0).optString("text", "").trim();
+                if (reply.isEmpty()) {
+                    cb.onError("Phản hồi Gemini trống.");
+                } else {
+                    cb.onSuccess(reply, "Gemini");
+                }
+            } catch (Throwable t) {
+                cb.onError("Lỗi gọi Gemini: " + SpeechPipeline.safeMessage(t));
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }, "GeminiAssistantThread").start();
+    }
+
     public static void translateWithGemini(String apiKey, String modelName, String hanzi, TranslateCallback cb) {
         new Thread(() -> {
             HttpURLConnection conn = null;
@@ -286,9 +364,14 @@ public class TranslationHelper {
     }
 
     public void close() {
+        edgeExecutor.shutdown();
+        try {
+            edgeExecutor.awaitTermination(8, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
         modelReady = false;
         downloading = false;
-        edgeExecutor.shutdownNow();
         if (translator != null) {
             try {
                 translator.close();
