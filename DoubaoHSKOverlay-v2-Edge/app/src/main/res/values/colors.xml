@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_green">#13BD78</color>
+    <color name="brand_teal">#2CC4C0</color>
+    <color name="brand_green_dark">#0A8F5E</color>
+    <color name="bg_light">#F3F6F8</color>
+    <color name="card_white">#FFFFFF</color>
+    <color name="text_dark">#17232C</color>
+    <color name="text_muted">#6F7F89</color>
+    <color name="border_light">#E4EAEE</color>
+    <color name="overlay_bg">#F217232C</color>
+    <color name="bubble_bg">#243440</color>
+    <color name="danger">#E0453A</color>
+</resources>
