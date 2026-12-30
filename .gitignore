@@ -1,9 +1,0 @@
-.gradle/
-build/
-app/build/
-app/libs/*.aar
-app/src/main/assets/silero_vad.onnx
-app/src/main/assets/sense-voice/
-local.properties
-*.iml
-.idea/
