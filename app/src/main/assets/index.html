@@ -438,7 +438,7 @@ async function optimizeWithAI(){
       for(let offset=0;offset<keys.length;offset++){
         const idx=(startIdx+offset)%keys.length;
         const key=keys[idx];
-        const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`,{
+        const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(key)}`,{
           method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({contents:[{parts:[{text:`${sys}\n\nĐề tài: ${raw}\nCấu trúc: ${st.gram}`}]}]})
         });
