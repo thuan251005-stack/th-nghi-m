@@ -60,7 +60,7 @@ object GeminiTranslator {
                 val idx = (startIdx + offset) % keys.size
                 val key = keys[idx]
                 val url =
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$key"
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=$key"
 
                 val request = Request.Builder()
                     .url(url)
