@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cầu nối Doubao — Tạo Prompt HSK</title>
+<style>
+:root{
+  --g:#13bd78;--g2:#2cc4c0;--bg:#f3f6f8;--tx:#17232c;--mu:#6f7f89;--ln:#e4eaee;
+  --card:#ffffff;--warn:#d9822b;--err:#e0453a;--soft:#eefaf4;--soft-tx:#0a8f5e;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:15px/1.45 -apple-system,"PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:none}
+.top{
+  background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 14px;
+  border-radius:0 0 22px 22px;display:flex;justify-content:space-between;align-items:center;
+  position:sticky;top:0;z-index:10;box-shadow:0 4px 14px rgba(19,189,120,.18);
+}
+.top h1{margin:0;font-size:19px;display:flex;align-items:center;gap:6px}
+.top small{font-size:11px;opacity:.85;font-weight:400;display:block}
+.top .top-act{background:#ffffff33;border-radius:14px;padding:7px 11px;color:#fff;font-size:13px;font-weight:700}
+
+.wrap{max-width:560px;margin:0 auto;padding:12px 12px 92px}
+
+/* chips & pills */
+.chips{display:flex;gap:7px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:7px 14px;border-radius:18px;background:#fff;border:1.5px solid var(--ln);font-weight:700;font-size:14px;color:#33434d}
+.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
+
+/* cards & sections */
+.sec{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 6px}
+.sec h2{margin:0;font-size:16px}
+.new{background:var(--g);color:#fff;border-radius:14px;padding:6px 12px;font-weight:700;font-size:13px}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:12px;margin-bottom:10px}
+.lbl{display:block;margin:10px 0 5px;color:var(--mu);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.3px}
+.lbl:first-child{margin-top:0}
+
+textarea,input.ti,select{
+  width:100%;border:1px solid var(--ln);border-radius:13px;padding:10px 12px;background:#f7f9fb;outline:none;
+}
+textarea:focus,input.ti:focus,select:focus{border-color:var(--g);background:#fff}
+textarea{height:78px;resize:vertical}
+
+/* 4 modes grid */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode{
+  border:1.5px solid var(--ln);border-radius:14px;padding:10px;text-align:left;background:#fff;
+  font-size:12.5px;color:var(--mu);transition:.15s;
+}
+.mode b{display:block;color:var(--tx);font-size:14px;margin-bottom:2px}
+.mode.on{border-color:var(--g);background:var(--soft);color:var(--soft-tx)}
+.mode.on b{color:#07794e}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{border-radius:22px;padding:11px 14px;font-weight:700;border:1px solid var(--ln);background:#fff;text-align:center;font-size:14px}
+.btn.p{background:linear-gradient(90deg,var(--g),var(--g2));color:#fff;border:0}
+.btn.ai{background:#eef1ff;color:#3d4db7;border:1px solid #cfd6ff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row2{display:flex;gap:8px;margin-top:10px}
+.row2>.btn{flex:1}
+
+/* prompt output */
+.out-box{background:#17232c;color:#eaf2f6;border-radius:16px;padding:12px;margin-top:10px}
+.out-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:#9cb0bc}
+#prompt-out{
+  width:100%;min-height:170px;background:#0f181f;color:#f3f8fb;border:1px solid #2b3d4a;
+  border-radius:12px;padding:10px;font-size:14px;line-height:1.55;resize:vertical;
+}
+.hint{font-size:12.5px;color:var(--mu);margin-top:5px}
+
+/* list cards */
+.cw{position:relative;margin-bottom:8px}
+.card{
+  display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--ln);
+  border-radius:16px;padding:11px 44px 11px 12px;width:100%;text-align:left;
+}
+.em{flex:0 0 46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,#d9f6e8,#d6f1f4)}
+.card b{display:block;font-size:15px}
+.card small{color:var(--mu);display:block;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.badge{display:inline-block;background:var(--g);color:#fff;border-radius:7px;padding:0 6px;font-size:11px;font-weight:700;margin-right:5px}
+.del{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:16px;padding:8px;opacity:.55}
+.empty{color:var(--mu);font-size:13.5px;padding:8px 4px}
+
+/* bottom tabs */
+.bnav{
+  position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);
+  display:grid;grid-template-columns:repeat(3,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:15;
+}
+.bnav button{padding:6px 4px;border-radius:12px;font-size:12px;font-weight:700;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:2px}
+.bnav button span{font-size:18px}
+.bnav button.on{color:var(--soft-tx);background:var(--soft)}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;padding:14px;z-index:30}
+#modal.show{display:flex}
+#mbody{background:#fff;border-radius:22px;padding:18px;width:100%;max-width:480px;max-height:88dvh;overflow:auto}
+#mbody h3{margin:0 0 6px;font-size:18px}
+.nbi{display:flex;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+.nbi span{flex:1;min-width:0;word-break:break-word;font-size:14px}
+.nbi button{flex:0 0 auto;color:#0a8f86;font-size:13px;padding:4px 6px;font-weight:700}
+.nbi button[data-rm]{color:var(--mu);font-size:15px}
+.gm{background:#f1faf6;border-radius:12px;padding:10px;margin:8px 0;font-size:14px}
+.rf-del{color:#c0392f}
+.rf-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.pill{background:#eef1f6;border-radius:16px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.pill.g{background:var(--g);color:#fff}
+.sgl{max-height:200px;overflow:auto;border:1px solid var(--ln);border-radius:12px;margin-top:6px}
+.sgi{display:block;width:100%;text-align:left;padding:9px 11px;border-bottom:1px solid var(--ln);font-size:13.5px}
+.sgi:last-child{border-bottom:0}
+.sgi.on{background:var(--soft);color:var(--soft-tx);font-weight:700}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#17232c;color:#fff;padding:9px 16px;border-radius:14px;display:none;z-index:40;max-width:88%;text-align:center;font-size:13.5px}
+.view[hidden]{display:none}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <h1>🔗 Cầu nối Doubao</h1>
+    <small>Tạo Prompt HSK tự nhiên · Tối ưu chia đôi Android</small>
+  </div>
+  <button class="top-act" onclick="openApiSet()">⚙️ API</button>
+</div>
+
+<div class="wrap">
+  <!-- TAB 1: TẠO PROMPT -->
+  <section id="v-builder" class="view">
+    <div class="box">
+      <label class="lbl">1. Dạng bài tập</label>
+      <div class="modes" id="mode-grid">
+        <button class="mode on" data-m="chat"><b>💬 Giao tiếp trực tiếp</b>Trò chuyện tự nhiên theo tình huống</button>
+        <button class="mode" data-m="words"><b>🔤 Đặt câu 5 từ</b>Doubao ra 5 từ → chấm câu bạn đặt</button>
+        <button class="mode" data-m="struct"><b>🧩 Kiểm tra cấu trúc</b>Bạn tự đặt câu → Doubao chấm</button>
+        <button class="mode" data-m="rand"><b>📝 Chủ đề ngẫu nhiên</b>Nói tự nhiên → cuối buổi chấm điểm</button>
+      </div>
+
+      <label class="lbl">2. Trình độ HSK 3.0 (bậc 1–9)</label>
+      <div class="chips" id="lv-chips"></div>
+
+      <div id="topic-sec">
+        <label class="lbl" id="topic-lbl">3. Đề tài / Tình huống (Tiếng Việt)</label>
+        <textarea id="topic-in" maxlength="1000" placeholder="VD: Gọi cà phê ở quán đông khách, hỏi đường đi tàu điện ngầm..."></textarea>
+      </div>
+
+      <div id="gram-sec">
+        <label class="lbl">4. Cấu trúc ngữ pháp (tùy chọn)</label>
+        <input class="ti" id="gram-in" maxlength="400" placeholder="Gõ tay hoặc bấm chọn nhanh / lấy từ Sổ">
+        <div class="chips" id="gram-quick" style="margin-top:6px"></div>
+        <div class="row2" style="margin-top:4px">
+          <button class="btn" onclick="openPickNb()">📒 Lấy từ Sổ cấu trúc</button>
+          <button class="btn" onclick="clearGram()">Xóa cấu trúc</button>
+        </div>
+        <div id="nb-note-badge" class="hint" hidden></div>
+      </div>
+
+      <div id="opt-chat">
+        <label class="lbl">Ai mở lời trước?</label>
+        <div class="seg" id="first-seg">
+          <button class="mode on" data-v="ai"><b>🤖 Doubao nói trước</b>Mở đầu câu chuyện</button>
+          <button class="mode" data-v="me"><b>🧑 Tôi nói trước</b>Bạn chủ động mở lời</button>
+        </div>
+
+        <label class="lbl">Cách sửa lỗi</label>
+        <div class="seg" id="corr-seg">
+          <button class="mode on" data-v="end"><b>⏳ Cuối buổi tổng kết</b>Không ngắt lời khi đang nói</button>
+          <button class="mode" data-v="now"><b>✨ Sửa nhẹ ngay</b>Nhắc ngắn rồi nói tiếp</button>
+        </div>
+      </div>
+
+      <div class="row2">
+        <button class="btn ai" id="btn-ai" onclick="optimizeWithAI()">✨ AI tối ưu đề</button>
+        <button class="btn p" onclick="copyPrompt()">📋 Copy Prompt</button>
+      </div>
+    </div>
+
+    <div class="out-box">
+      <div class="out-head">
+        <span>PROMPT TIẾNG TRUNG CHO DOUBAO</span>
+        <span id="out-stat">Tự động cập nhật</span>
+      </div>
+      <textarea id="prompt-out" readonly></textarea>
+      <div class="row2">
+        <button class="btn" style="background:#243440;color:#fff;border-color:#354a5a" onclick="saveMine()">💾 Lưu tình huống</button>
+        <button class="btn p" onclick="copyPrompt()">📋 Copy 1 chạm</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Tình huống đã lưu</h2>
+      <span class="hint" id="mine-cnt"></span>
+    </div>
+    <div id="mine-list"></div>
+  </section>
+
+  <!-- TAB 2: SỔ CẤU TRÚC NGỮ PHÁP -->
+  <section id="v-nb" class="view" hidden>
+    <div class="sec" style="margin-top:4px">
+      <h2>Sổ cấu trúc ngữ pháp</h2>
+      <button class="new" onclick="newNb()">＋ Tạo sổ</button>
+    </div>
+    <div class="hint" style="margin-bottom:8px">Lưu cấu trúc từ giáo trình hoặc NotebookLM. Bấm “▶ Tạo prompt” ở bất kỳ cấu trúc nào để đưa thẳng sang trình tạo Prompt.</div>
+    <div id="nb-list"></div>
+  </section>
+
+  <!-- TAB 3: SỔ GHI CHÚ CÁ NHÂN -->
+  <section id="v-notes" class="view" hidden>
+    <div class="sec" style="margin-top:4px">
+      <h2>Sổ ghi chú cá nhân</h2>
+      <button class="new" onclick="copyNotes()">📋 Copy sổ</button>
+    </div>
+    <div class="chips" id="sn-tabs"></div>
+    <div class="box" id="sn-form"></div>
+    <input class="ti" id="sn-q" placeholder="🔍 Tìm trong mục này..." style="margin-bottom:8px">
+    <div id="sn-list"></div>
+  </section>
+</div>
+
+<nav class="bnav">
+  <button class="on" data-tab="builder"><span>🔗</span>Tạo Prompt</button>
+  <button data-tab="nb"><span>📒</span>Sổ cấu trúc</button>
+  <button data-tab="notes"><span>📝</span>Ghi chú</button>
+</nav>
+
+<div id="modal"><div id="mbody"></div></div>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+const GRAM=[
+  ['A比B+形容词','so sánh hơn 比'],
+  ['把字句','câu chữ 把'],
+  ['被字句','câu bị động 被'],
+  ['越来越+形容词','ngày càng'],
+  ['一边…一边…','vừa… vừa…'],
+  ['虽然…但是…','tuy… nhưng'],
+  ['如果…就…','nếu… thì'],
+  ['不但…而且…','không những… mà còn'],
+  ['是…的','cấu trúc 是…的'],
+  ['了 / 过 / 着','trợ từ động thái']
+];
+
+const st={
+  mode:'chat',
+  lv:LS.get('db_lv',3),
+  topic:'',
+  topicZh:'',
+  gram:'',
+  gramNote:'',
+  first:LS.get('db_first','ai'),
+  corr:LS.get('db_corr','end'),
+  mine:LS.get('db_mine',[]),
+  nb:LS.get('nb',[]), // dùng chung key 'nb' với app cũ
+  notes:LS.get('mynotes',[]), // dùng chung key 'mynotes' với app cũ
+  snTab:'word',
+  snEdit:null,
+  snQ:'',
+  apiKey:LS.get('gemini_key',''),
+  apiUrl:LS.get('ai_url','') // để trống nếu gọi trực tiếp Gemini API key
+};
+
+let tt;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2800)}
+function modal(h){$('#mbody').innerHTML=h;$('#modal').classList.add('show')}
+function closeModal(){$('#modal').classList.remove('show')}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+
+/* ---------- navigation ---------- */
+document.querySelectorAll('.bnav button').forEach(b=>b.onclick=()=>{
+  const tab=b.dataset.tab;
+  document.querySelectorAll('.bnav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-'+tab);
+  if(tab==='nb')renderNbList();
+  if(tab==='notes')renderNotes();
+});
+
+/* ---------- prompt generator ---------- */
+function lvDesc(n){
+  if(n<=3) return `HSK ${n}（3.0标准，初级阶段，尽量用日常高频简单词，让我能听懂）`;
+  if(n<=6) return `HSK ${n}（3.0标准，中级阶段，可用自然地道的常用口语和常见表达）`;
+  return `HSK ${n}（3.0标准，高级阶段，可以自然使用丰富表达和较深入的话题词汇）`;
+}
+
+function buildPrompt(){
+  const topicRaw=(st.topicZh||st.topic||'').trim();
+  const gram=st.gram.trim();
+  const note=st.gramNote.trim();
+  const lv=lvDesc(st.lv);
+  const firstLine=st.first==='me'
+    ?'现在请等我先开口第一句话。'
+    :'现在请你自然地先开口第一句话。';
+  const corrLine=st.corr==='now'
+    ?'如果我说的话有明显语法错误或很不自然，请温和地顺带指出并给出更地道的说法，然后继续自然聊下去。'
+    :'对话过程中请不要打断我纠错。当我说“结束对话”或“请总结”时，再帮我总结刚才的语法错误、用词问题和更地道的表达。';
+
+  if(st.mode==='chat'){
+    return [
+      `我想和你用中文进行语音对话练习。请你像一个真正的中国人一样，跟我非常自然地聊天，不需要刻意限制每次说多少句话，怎么自然怎么来。`,
+      ``,
+      `【我的水平】${lv}`,
+      topicRaw?`【聊天场景/主题】${topicRaw}`:`【聊天场景/主题】日常轻松聊天`,
+      gram?`【希望练到的结构】在聊天中可以自然地引导我用到：${gram}${note?`
+（参考说明：${note.slice(0,300)}）`:''}`:'',
+      `【互动方式】${corrLine}`,
+      firstLine
+    ].filter(x=>x!==''||x==='').join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  }
+
+  if(st.mode==='words'){
+    return [
+      `请你像中国朋友一样自然地和我练习“5个词造句”。不需要限制回答字数，保持轻松自然的对话感。`,
+      ``,
+      `【我的水平】${lv}`,
+      topicRaw?`【词汇主题】${topicRaw}`:`【词汇主题】不限，随机选择日常实用词汇`,
+      `【练习步骤】`,
+      `1. 请先给我5个符合我HSK等级的中文词语（直接说出中文即可）。`,
+      `2. 等我逐个用这5个词造句，你听完后自然地帮我看看有没有语法错误、用词是否合适，不对的地方告诉我怎么说更地道。`,
+      `3. 我造完5个句子后，可以问我要不要再来一组新词。`,
+      `现在请直接给我第一组5个词吧。`
+    ].join('\n').trim();
+  }
+
+  if(st.mode==='struct'){
+    return [
+      `请你陪我练习用中文语法结构造句，像母语者聊天一样自然互动，不用刻意限制每次说几句话。`,
+      ``,
+      `【我的水平】${lv}`,
+      `【我要练习的结构】${gram||topicRaw||'（请先让我告诉你我要练哪个结构）'}`,
+      note?`【结构参考说明】${note.slice(0,600)}`:'',
+      `【练习方式】`,
+      `接下来我会用这个结构自己造句子说给你听。请你帮我检查我造的句子对不对、语法有没有问题、听起来像不像中国人平时说的话。如果不太对或不够自然，请告诉我哪里有问题，并给我一个更地道的说法。`,
+      `准备好的话请跟我说一声，我马上开始造句。`
+    ].filter(Boolean).join('\n').trim();
+  }
+
+  // rand: giao tiếp chủ đề ngẫu nhiên & cuối buổi chấm điểm
+  return [
+    `请你像一个真正的中国人一样和我进行中文对话练习。不需要限制每次回答的句数，像两个朋友平时聊天一样自然交流就行。`,
+    ``,
+    `【我的水平】${lv}`,
+    `【主题】请你随机选一个适合我水平、而且容易聊起来的话题，直接开始跟我聊。`,
+    gram?`【加分目标】聊天时如果方便，可以自然引导我使用：${gram}`:'',
+    `【规则】`,
+    `- 聊天过程中不要打断我纠错，保持对话流畅自然。`,
+    `- 当我说“结束对话”或“请总结评分”时，请你结合我整个对话的表现：给出一个总分（100分制），指出我的主要语法/用词错误，并给我几条更地道的表达建议。`,
+    `现在请你直接选一个随机话题并开口第一句话吧！`
+  ].filter(Boolean).join('\n').trim();
+}
+
+function syncUI(){
+  const m=st.mode;
+  document.querySelectorAll('#mode-grid .mode').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#topic-sec').hidden=(m==='rand');
+  $('#topic-lbl').textContent=m==='words'?'3. Chủ đề từ vựng (không bắt buộc)':m==='struct'?'3. Ghi chú thêm (không bắt buộc)':'3. Đề tài / Tình huống (Tiếng Việt)';
+  $('#gram-sec').hidden=(m==='words');
+  $('#opt-chat').hidden=(m!=='chat');
+  const nbb=$('#nb-note-badge');
+  if(st.gramNote){nbb.hidden=false;nbb.textContent='📖 Đang kèm ghi chú giải thích từ Sổ cấu trúc vào Prompt.'}
+  else nbb.hidden=true;
+  $('#prompt-out').value=buildPrompt();
+}
+
+function initBuilder(){
+  $('#lv-chips').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button class="chip ${st.lv===n?'on':''}" data-l="${n}">HSK${n}</button>`).join('');
+  $('#lv-chips').onclick=e=>{
+    const n=+e.target.dataset.l;if(!n)return;
+    st.lv=n;LS.set('db_lv',n);
+    $('#lv-chips').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',+c.dataset.l===n));
+    syncUI();
+  };
+  $('#gram-quick').innerHTML=GRAM.map((g,i)=>`<button class="chip" data-g="${i}">${esc(g[0])}</button>`).join('');
+  $('#gram-quick').onclick=e=>{
+    const i=e.target.dataset.g;if(i===undefined)return;
+    const g=GRAM[i],val=g[0]+' ('+g[1]+')';
+    st.gram=st.gram?(st.gram+'; '+val):val;
+    $('#gram-in').value=st.gram;syncUI();
+  };
+  $('#mode-grid').onclick=e=>{
+    const b=e.target.closest('.mode');if(!b)return;
+    st.mode=b.dataset.m;syncUI();
+  };
+  const seg=(id,key)=>{
+    const el=$('#'+id);
+    el.querySelectorAll('.mode').forEach(x=>x.classList.toggle('on',x.dataset.v===st[key]));
+    el.onclick=e=>{
+      const b=e.target.closest('.mode');if(!b)return;
+      st[key]=b.dataset.v;LS.set('db_'+key,st[key]);
+      el.querySelectorAll('.mode').forEach(x=>x.classList.toggle('on',x===b));
+      syncUI();
+    };
+  };
+  seg('first-seg','first');
+  seg('corr-seg','corr');
+  $('#topic-in').oninput=e=>{st.topic=e.target.value;st.topicZh='';syncUI()};
+  $('#gram-in').oninput=e=>{st.gram=e.target.value;syncUI()};
+  syncUI();
+  renderMine();
+}
+
+function clearGram(){st.gram='';st.gramNote='';$('#gram-in').value='';syncUI()}
+
+function copyText(t,msg='Đã copy! Dán vào Doubao nhé'){
+  const fb=()=>{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');toast(msg)}catch{toast('Không copy được, hãy chọn thủ công')}a.remove()};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(()=>toast(msg),fb);
+  else fb();
+}
+function copyPrompt(){copyText($('#prompt-out').value,'Đã copy Prompt tiếng Trung! Dán vào Doubao nhé')}
+
+/* ---------- AI tối ưu đề tài tiếng Việt -> tiếng Trung ---------- */
+function parseApiKeys(raw){
+  return [...new Set(String(raw||'').split(/[\r\n,;]+/).map(x=>x.trim()).filter(Boolean))];
+}
+function shouldRotateGemini(status,msg){
+  if(status===429||status===401||status===403)return true;
+  const s=String(msg||'').toLowerCase();
+  return /quota|rate|limit|expired|api key|exhausted|invalid/.test(s);
+}
+async function optimizeWithAI(){
+  const raw=(st.topic||'').trim();
+  if(!raw&&!st.gram.trim())return toast('Hãy nhập đề tài tiếng Việt hoặc cấu trúc trước');
+  const btn=$('#btn-ai');btn.disabled=true;btn.textContent='⏳ Đang tối ưu…';
+  try{
+    const sys=`Bạn là trợ lý biên soạn prompt luyện nói tiếng Trung cho học viên Việt Nam. Hãy chuyển mô tả tiếng Việt sau thành một mô tả bối cảnh/chủ đề tiếng Trung ngắn gọn, tự nhiên, đúng trình độ HSK ${st.lv}. Chỉ trả về 1-2 câu tiếng Trung thuần, không giải thích.`;
+    const keys=parseApiKeys(st.apiKey);
+    let out='';
+    if(keys.length){
+      let startIdx=LS.get('gemini_key_idx',0);
+      if(window.AndroidBridge&&window.AndroidBridge.getActiveKeyIndex){
+        try{startIdx=window.AndroidBridge.getActiveKeyIndex()}catch(e){}
+      }
+      startIdx=Math.max(0,Math.min(startIdx,keys.length-1));
+      let lastErr='';
+      for(let offset=0;offset<keys.length;offset++){
+        const idx=(startIdx+offset)%keys.length;
+        const key=keys[idx];
+        const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(key)}`,{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({contents:[{parts:[{text:`${sys}\n\nĐề tài: ${raw}\nCấu trúc: ${st.gram}`}]}]})
+        });
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok){
+          const msg=j.error?.message||('HTTP '+r.status);
+          lastErr=`Key #${idx+1}: ${msg}`;
+          if(shouldRotateGemini(r.status,msg))continue;
+          throw new Error(lastErr);
+        }
+        out=(j.candidates?.[0]?.content?.parts?.[0]?.text||'').trim();
+        if(out){
+          LS.set('gemini_key_idx',idx);
+          if(window.AndroidBridge&&window.AndroidBridge.setActiveKeyIndex){
+            try{window.AndroidBridge.setActiveKeyIndex(idx)}catch(e){}
+          }
+          break;
+        }
+      }
+      if(!out)throw new Error(keys.length>1?`Tất cả ${keys.length} key đều lỗi/hết quota (${lastErr})`:lastErr||'Không nhận được phản hồi từ AI');
+    }else{
+      const url=st.apiUrl||'/api/ai';
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'ask',question:`${sys}\nĐề tài: ${raw}\nCấu trúc: ${st.gram}`,level:st.lv})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.error||'Chưa có Gemini API Key. Bấm ⚙️ API ở góc trên để dán key.');
+      out=(j.answer||'').trim();
+    }
+    if(!out)throw new Error('Không nhận được phản hồi từ AI');
+    st.topicZh=out;
+    $('#out-stat').textContent='✨ Đã tối ưu bằng Gemini';
+    syncUI();
+    toast('Đã tối ưu đề tài sang tiếng Trung!');
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.textContent='✨ AI tối ưu đề'}
+}
+
+function openApiSet(){
+  modal(`<h3>⚙️ Cài đặt Gemini API</h3>
+  <div class="hint">Dùng cho nút <b>“✨ AI tối ưu đề”</b> và tính năng dịch tiếng Việt ở phần Phông Live sắp tới. Key chỉ lưu trên máy bạn.</div>
+  <label class="lbl">Gemini API Key (hỗ trợ nhiều key, mỗi dòng 1 key)</label>
+  <textarea id="ak-in" placeholder="AIza...&#10;AIza...">${esc(st.apiKey)}</textarea>
+  <div class="hint">Khi 1 key hết quota hoặc hết hạn (429/401/403), hệ thống tự động xoay vòng sang key kế tiếp.</div>
+  <label class="lbl">Hoặc endpoint backend (nếu dùng server riêng)</label>
+  <input class="ti" id="au-in" value="${esc(st.apiUrl)}" placeholder="/api/ai">
+  <div class="row2"><button class="btn" onclick="closeModal()">Hủy</button><button class="btn p" id="ak-sv">Lưu</button></div>`);
+  $('#ak-sv').onclick=()=>{
+    st.apiKey=$('#ak-in').value.trim();st.apiUrl=$('#au-in').value.trim();
+    LS.set('gemini_key',st.apiKey);LS.set('ai_url',st.apiUrl);
+    closeModal();toast('Đã lưu cài đặt API');
+  };
+}
+
+/* ---------- tình huống đã lưu ---------- */
+const MODE_META={chat:['💬','Giao tiếp'],words:['🔤','5 từ'],struct:['🧩','Cấu trúc'],rand:['📝','Ngẫu nhiên']};
+function saveMine(){
+  const title=(st.topic||st.gram||MODE_META[st.mode][1]).trim().slice(0,80);
+  st.mine.unshift({id:'m'+Date.now(),mode:st.mode,lv:st.lv,topic:st.topic,topicZh:st.topicZh,gram:st.gram,gramNote:st.gramNote,first:st.first,corr:st.corr,title});
+  st.mine=st.mine.slice(0,50);
+  LS.set('db_mine',st.mine);
+  renderMine();
+  toast('Đã lưu vào Tình huống đã lưu');
+}
+function renderMine(){
+  $('#mine-cnt').textContent=st.mine.length?`${st.mine.length} mục`:'';
+  $('#mine-list').innerHTML=st.mine.length?st.mine.map(x=>{
+    const [em,ml]=MODE_META[x.mode]||['✨','Bài luyện'];
+    return `<div class="cw"><button class="card" onclick="loadMine('${x.id}')"><div class="em">${em}</div><div><b>${esc(x.title)}</b><small><span class="badge">HSK${x.lv}</span>${ml}${x.gram?' · '+esc(x.gram):''}</small></div></button><button class="del" onclick="delMine('${x.id}')" aria-label="Xóa">🗑</button></div>`;
+  }).join(''):'<div class="empty">Chưa có tình huống nào. Tạo prompt xong bấm “💾 Lưu tình huống” để dùng lại.</div>';
+}
+function loadMine(id){
+  const x=st.mine.find(i=>i.id===id);if(!x)return;
+  Object.assign(st,{mode:x.mode,lv:x.lv,topic:x.topic||'',topicZh:x.topicZh||'',gram:x.gram||'',gramNote:x.gramNote||'',first:x.first||'ai',corr:x.corr||'end'});
+  $('#topic-in').value=st.topic;$('#gram-in').value=st.gram;
+  $('#lv-chips').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',+c.dataset.l===st.lv));
+  syncUI();
+  window.scrollTo({top:0,behavior:'smooth'});
+  toast('Đã nạp lại tình huống');
+}
+function delMine(id){
+  if(!confirm('Xóa tình huống này?'))return;
+  st.mine=st.mine.filter(x=>x.id!==id);LS.set('db_mine',st.mine);renderMine();
+}
+
+/* ---------- sổ cấu trúc ngữ pháp ---------- */
+const nbSave=()=>LS.set('nb',st.nb);
+const nbClean=t=>t.split(/\n+/).map(l=>l.replace(/^\s*(?:[-*•·]|\d+[.、)）])\s*/,'').trim().slice(0,300)).filter(Boolean);
+function renderNbList(){
+  $('#nb-list').innerHTML=st.nb.length?st.nb.map(n=>`<div class="cw"><button class="card" onclick="openNb('${n.id}')"><div class="em">📒</div><div><b>${esc(n.name||'Sổ chưa đặt tên')}</b><small>${n.items.length} cấu trúc · ${n.items.filter(i=>i.note).length} có ghi chú</small></div></button></div>`).join(''):'<div class="empty">Chưa có sổ. Bấm “＋ Tạo sổ” để thêm cấu trúc từ giáo trình hoặc NotebookLM.</div>';
+}
+function newNb(){
+  modal(`<h3>Tạo sổ cấu trúc mới</h3><label class="lbl">Tên sổ</label><input class="ti" id="nbn0" maxlength="60" placeholder="VD: HSK3 giáo trình bài 5"><div class="row2"><button class="btn" onclick="closeModal()">Hủy</button><button class="btn p" id="nbc">Tạo</button></div>`);
+  $('#nbc').onclick=()=>{
+    const nb={id:'n'+Date.now(),name:$('#nbn0').value.trim()||'Sổ chưa đặt tên',items:[]};
+    st.nb.unshift(nb);nbSave();renderNbList();openNb(nb.id);
+  };
+}
+const NB_PROMPT='Hãy viết phần giải thích cho TỪNG cấu trúc ngữ pháp trong danh sách. Với mỗi cấu trúc, mở đầu bằng một dòng riêng dạng: ### <tên cấu trúc, chép đúng như trong danh sách> rồi mới tới phần giải thích (công thức, ví dụ, phân tích).';
+const PG=/[（(]\s*(?:Trang|Trg|Page)\s*\d[\d\s,\-–]*[)）]/gi,NUM=/^\s*[#*\s]*\d{1,3}\s*[.、)）:]\s*/;
+const nbKey=t=>String(t||'').replace(PG,'').replace(NUM,'').replace(/[\s"“”'‘’`*_#:：。，,.·\-–—\/\|()（）\[\]【】]/g,'').toLowerCase();
+function nbParse(text){
+  const L=String(text).replace(/\r/g,'').split('\n'),mk=/^\s*(?:#{2,}|={3,})\s*(.*?)\s*[#=]*\s*$/;
+  const B=[];let cur=null;
+  for(const l of L){const m=l.match(mk);if(m){cur={title:m[1].trim(),body:[]};B.push(cur);continue}if(cur)cur.body.push(l)}
+  return B.map(b=>({title:b.title,body:b.body.join('\n').trim().slice(0,6000)})).filter(b=>b.title);
+}
+function openNb(id){
+  const nb=st.nb.find(x=>x.id===id);if(!nb)return;
+  modal(`<h3>📒 ${esc(nb.name)}</h3>
+  <label class="lbl">Tên sổ</label><input class="ti" id="nbn" maxlength="60" value="${esc(nb.name)}">
+  <label class="lbl">Thêm cấu trúc (mỗi dòng 1 cái)</label><textarea id="nbt" placeholder="A比B+形容词&#10;越来越+形容词"></textarea>
+  <div class="row2"><button class="btn p" id="nba">＋ Thêm vào sổ</button></div>
+  <label class="lbl">Dán giải thích hàng loạt (NotebookLM)</label>
+  <textarea id="nbx" style="height:86px" placeholder="### Tên cấu trúc&#10;Công thức & ví dụ..."></textarea>
+  <div class="row2"><button class="btn" id="nbk">📋 Copy lệnh NotebookLM</button><button class="btn p" id="nbi">📥 Gắn vào sổ</button></div>
+  <label class="lbl">${nb.items.length} cấu trúc</label>
+  <div style="max-height:220px;overflow:auto">${nb.items.map(it=>`<div class="nbi"><span>${esc(it.t)}${it.note?' 📖':''}</span><button data-mk="${it.id}">▶ Tạo prompt</button><button data-rm="${it.id}">✕</button></div>`).join('')||'<div class="hint">Sổ trống.</div>'}</div>
+  <div class="row2"><button class="btn" id="nbd" style="color:var(--err)">🗑 Xóa sổ</button><button class="btn p" onclick="closeModal();renderNbList()">Xong</button></div>`);
+  $('#nbn').oninput=e=>{nb.name=e.target.value;nbSave()};
+  $('#nba').onclick=()=>{
+    const have=new Set(nb.items.map(i=>i.t));let n=0;
+    nbClean($('#nbt').value).forEach(t=>{if(!have.has(t)){have.add(t);nb.items.push({id:'i'+Date.now()+'_'+n++,t})}});
+    nbSave();openNb(id);
+  };
+  $('#nbk').onclick=()=>copyText(NB_PROMPT,'Đã copy lệnh cho NotebookLM');
+  $('#nbi').onclick=()=>{
+    const B=nbParse($('#nbx').value);if(!B.length)return toast('Chưa thấy dòng ### tên cấu trúc');
+    let upd=0,add=0;
+    B.forEach(b=>{
+      const f=nb.items.find(i=>nbKey(i.t)===nbKey(b.title));
+      if(f){f.note=b.body;upd++}else{nb.items.push({id:'i'+Date.now()+'_'+add++,t:b.title,note:b.body})}
+    });
+    nbSave();toast(`Đã cập nhật ${upd}, thêm ${add} cấu trúc`);openNb(id);
+  };
+  $('#mbody').onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.rm){nb.items=nb.items.filter(i=>i.id!==b.dataset.rm);nbSave();openNb(id)}
+    else if(b.dataset.mk){
+      const it=nb.items.find(i=>i.id===b.dataset.mk);if(!it)return;
+      st.mode='struct';st.gram=it.t;st.gramNote=it.note||'';$('#gram-in').value=st.gram;
+      closeModal();document.querySelector('.bnav button[data-tab="builder"]').click();syncUI();
+      toast('Đã đưa cấu trúc sang Tạo Prompt!');
+    }
+  };
+  $('#nbd').onclick=()=>{if(confirm('Xóa sổ này?')){st.nb=st.nb.filter(x=>x.id!==id);nbSave();closeModal();renderNbList()}};
+}
+
+function openPickNb(){
+  const all=st.nb.flatMap(n=>n.items.map(it=>({nb:n.name,it})));
+  if(!all.length)return toast('Sổ cấu trúc đang trống. Hãy qua tab Sổ cấu trúc để thêm.');
+  modal(`<h3>📒 Chọn cấu trúc từ sổ</h3><div class="sgl">${all.map((x,i)=>`<button class="sgi" data-idx="${i}"><b>${esc(x.it.t)}</b>${x.it.note?' 📖':''}<div class="hint" style="margin:2px 0 0">${esc(x.nb)}</div></button>`).join('')}</div><div class="row2"><button class="btn" onclick="closeModal()">Đóng</button></div>`);
+  $('#mbody').querySelector('.sgl').onclick=e=>{
+    const b=e.target.closest('[data-idx]');if(!b)return;
+    const x=all[+b.dataset.idx];
+    st.gram=x.it.t;st.gramNote=x.it.note||'';$('#gram-in').value=st.gram;
+    closeModal();syncUI();toast('Đã chọn cấu trúc!');
+  };
+}
+
+/* ---------- sổ ghi chú cá nhân ---------- */
+const SNF={
+  word:{name:'📘 Từ mới',f:[['a','Từ mới (chữ Hán)'],['b','Pinyin'],['c','Nghĩa / ví dụ']]},
+  err:{name:'❌ Lỗi sai',f:[['a','Câu mình nói sai'],['b','Câu sửa đúng'],['c','Vì sao sai / ghi nhớ']]},
+  free:{name:'✏️ Ghi chú khác',f:[['c','Nội dung ghi chú']]}
+};
+const snSave=()=>LS.set('mynotes',st.notes);
+let snDraft={};
+function renderNotes(){
+  $('#sn-tabs').innerHTML=Object.entries(SNF).map(([k,v])=>`<button class="chip ${st.snTab===k?'on':''}" data-k="${k}">${v.name} (${st.notes.filter(x=>x.k===k).length})</button>`).join('');
+  $('#sn-tabs').onclick=e=>{const k=e.target.dataset.k;if(k){st.snTab=k;st.snEdit=null;snDraft={};renderNotes()}};
+  const T=SNF[st.snTab];
+  $('#sn-form').innerHTML=T.f.map(([k,p])=>k==='c'?`<textarea id="snf-${k}" placeholder="${p}" style="margin-top:6px">${esc(snDraft[k]||'')}</textarea>`:`<input class="ti" id="snf-${k}" placeholder="${p}" style="margin-top:6px" value="${esc(snDraft[k]||'')}">`).join('')+
+    `<div class="row2"><button class="btn p" id="sn-save">${st.snEdit?'✔ Lưu sửa':'＋ Ghi vào sổ'}</button>${st.snEdit?'<button class="btn" id="sn-cancel">Hủy</button>':''}</div>`;
+  T.f.forEach(([k])=>{$('#snf-'+k).oninput=e=>snDraft[k]=e.target.value});
+  $('#sn-save').onclick=()=>{
+    const v={a:(snDraft.a||'').trim(),b:(snDraft.b||'').trim(),c:(snDraft.c||'').trim()};
+    if(!v.a&&!v.b&&!v.c)return toast('Hãy nhập nội dung trước');
+    if(st.snEdit){const o=st.notes.find(x=>x.id===st.snEdit);if(o)Object.assign(o,v)}
+    else st.notes.unshift({id:'g'+Date.now(),k:st.snTab,d:new Date().toLocaleDateString('vi-VN'),...v});
+    st.snEdit=null;snDraft={};snSave();renderNotes();toast('Đã lưu ghi chú');
+  };
+  const cBtn=$('#sn-cancel');if(cBtn)cBtn.onclick=()=>{st.snEdit=null;snDraft={};renderNotes()};
+  $('#sn-q').oninput=e=>{st.snQ=e.target.value.toLowerCase();renderNoteList()};
+  renderNoteList();
+}
+function renderNoteList(){
+  const q=st.snQ;
+  const list=st.notes.filter(x=>x.k===st.snTab&&(!q||[x.a,x.b,x.c].join(' ').toLowerCase().includes(q)));
+  $('#sn-list').innerHTML=list.map(x=>`<div class="gm">
+    ${x.a?`<div class="${x.k==='err'?'rf-del':''}"><b>${x.k==='err'?'✘ ':''}${esc(x.a)}</b></div>`:''}
+    ${x.b?`<div>${x.k==='err'?'✔ ':''}${esc(x.b)}</div>`:''}
+    ${x.c?`<div style="white-space:pre-wrap;margin-top:4px">${esc(x.c)}</div>`:''}
+    <div class="rf-acts"><span class="hint" style="margin-right:auto">${esc(x.d)}</span><button class="pill" onclick="editNote('${x.id}')">✏️ Sửa</button><button class="pill" onclick="delNote('${x.id}')">🗑</button></div>
+  </div>`).join('')||'<div class="empty">Chưa có ghi chú nào trong mục này.</div>';
+}
+function editNote(id){const x=st.notes.find(i=>i.id===id);if(!x)return;st.snEdit=id;snDraft={a:x.a||'',b:x.b||'',c:x.c||''};renderNotes();window.scrollTo({top:0,behavior:'smooth'})}
+function delNote(id){if(!confirm('Xóa ghi chú này?'))return;st.notes=st.notes.filter(i=>i.id!==id);snSave();renderNotes()}
+function copyNotes(){
+  if(!st.notes.length)return toast('Sổ đang trống');
+  const txt=Object.entries(SNF).map(([k,v])=>{
+    const l=st.notes.filter(x=>x.k===k);
+    return l.length?v.name+'\n'+l.map(x=>'- '+[x.a,x.b,x.c].filter(Boolean).join(' | ')).join('\n'):'';
+  }).filter(Boolean).join('\n\n');
+  copyText(txt,'Đã copy toàn bộ sổ ghi chú!');
+}
+
+
+/* ---------- Android WebView Bridge ---------- */
+(function(){
+  if(window.AndroidBridge){
+    try{
+      const nativeKey=window.AndroidBridge.getApiKey();
+      if(nativeKey && !st.apiKey){
+        st.apiKey=nativeKey;
+        LS.set('gemini_key', nativeKey);
+      }
+    }catch(e){}
+  }
+  const origCopyText=copyText;
+  copyText=function(t,msg='Đã copy! Dán vào Doubao nhé'){
+    if(window.AndroidBridge && window.AndroidBridge.copyToClipboard){
+      try{
+        window.AndroidBridge.copyToClipboard(String(t));
+        toast(msg);
+        return;
+      }catch(e){}
+    }
+    origCopyText(t,msg);
+  };
+  window.addOverlayNote=function(kind,a,b,c){
+    try{
+      const k=(kind==='err'||kind==='free')?kind:'word';
+      st.notes.unshift({
+        id:'g'+Date.now(),
+        k,
+        d:new Date().toLocaleDateString('vi-VN'),
+        a:String(a||'').trim(),
+        b:String(b||'').trim(),
+        c:String(c||'').trim()
+      });
+      snSave();
+      if(!$('#v-notes').hidden) renderNotes();
+      toast('Đã lưu vào Sổ ghi chú!');
+    }catch(e){}
+  };
+  window.syncNativeApiKey=function(key){
+    st.apiKey=String(key||'').trim();
+    LS.set('gemini_key',st.apiKey);
+  };
+})();
+
+initBuilder();
+</script>
+</body>
+</html>
