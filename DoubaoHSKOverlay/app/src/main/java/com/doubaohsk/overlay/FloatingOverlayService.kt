@@ -64,6 +64,8 @@ class FloatingOverlayService : Service() {
     private lateinit var overlayWebView: WebView
     private lateinit var rvTranscript: RecyclerView
     private lateinit var tvEmptyHint: TextView
+    private lateinit var suggestBox: View
+    private lateinit var tvSuggestContent: TextView
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,9 +142,12 @@ class FloatingOverlayService : Service() {
         overlayWebView = overlayView.findViewById(R.id.overlayWebView)
         rvTranscript = overlayView.findViewById(R.id.rvTranscript)
         tvEmptyHint = overlayView.findViewById(R.id.tvEmptyHint)
+        suggestBox = overlayView.findViewById(R.id.suggestBox)
+        tvSuggestContent = overlayView.findViewById(R.id.tvSuggestContent)
 
         // Setup Transcript RecyclerView
         adapter = TranscriptAdapter(
+            onSuggestReply = { requestReplySuggestions(it.hanzi) },
             onSaveWord = { saveNoteToWebView("word", it.hanzi, it.pinyin, it.vietnamese) },
             onSaveError = { saveNoteToWebView("err", it.hanzi, "", it.vietnamese) }
         )
@@ -183,9 +188,21 @@ class FloatingOverlayService : Service() {
             adapter.refreshVisibility()
         }
 
+        overlayView.findViewById<View>(R.id.btnCloseSuggest).setOnClickListener {
+            suggestBox.visibility = View.GONE
+        }
+        overlayView.findViewById<TextView>(R.id.btnSuggestLatest).setOnClickListener {
+            val latest = transcriptList.lastOrNull()?.hanzi
+            if (latest.isNullOrBlank()) {
+                Toast.makeText(this, "Chưa có câu tiếng Trung nào để gợi ý", Toast.LENGTH_SHORT).show()
+            } else {
+                requestReplySuggestions(latest)
+            }
+        }
         overlayView.findViewById<TextView>(R.id.btnClearTranscript).setOnClickListener {
             transcriptList.clear()
             adapter.submitList(emptyList())
+            suggestBox.visibility = View.GONE
             tvEmptyHint.visibility = View.VISIBLE
         }
 
@@ -397,11 +414,10 @@ class FloatingOverlayService : Service() {
         adapter.submitList(transcriptList.toList())
         rvTranscript.scrollToPosition((adapter.itemCount - 1).coerceAtLeast(0))
 
-        // Translate asynchronously via Gemini API
-        val apiKeys = AppPrefs.getApiKeys(this)
-        if (adapter.showVi && apiKeys.isNotEmpty()) {
+        // Translate asynchronously via FREE Edge Translate (with Google GTX fallback) — zero Gemini quota!
+        if (adapter.showVi) {
             serviceScope.launch {
-                val vi = GeminiTranslator.translateToVietnamese(this@FloatingOverlayService, hanzi)
+                val vi = EdgeTranslator.translateToVietnamese(hanzi)
                 val idx = transcriptList.indexOfFirst { it.id == itemId }
                 if (idx >= 0) {
                     transcriptList[idx] = transcriptList[idx].copy(
@@ -411,15 +427,16 @@ class FloatingOverlayService : Service() {
                     adapter.submitList(transcriptList.toList())
                 }
             }
-        } else if (adapter.showVi && apiKeys.isEmpty()) {
-            val idx = transcriptList.indexOfFirst { it.id == itemId }
-            if (idx >= 0) {
-                transcriptList[idx] = transcriptList[idx].copy(
-                    vietnamese = "(Chưa nhập Gemini API Key trong App)",
-                    isTranslating = false
-                )
-                adapter.submitList(transcriptList.toList())
-            }
+        }
+    }
+
+
+    private fun requestReplySuggestions(chineseSentence: String) {
+        suggestBox.visibility = View.VISIBLE
+        tvSuggestContent.text = "⏳ Đang tạo gợi ý trả lời cho:\n$chineseSentence"
+        serviceScope.launch {
+            val result = GeminiAssistant.suggestReplies(this@FloatingOverlayService, chineseSentence)
+            tvSuggestContent.text = result
         }
     }
 

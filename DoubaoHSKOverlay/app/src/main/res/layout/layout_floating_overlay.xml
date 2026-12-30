@@ -178,10 +178,63 @@
                 android:clipToPadding="false"
                 android:paddingBottom="4dp" />
 
+            <!-- Collapsible Reply Suggestions Box (on-demand via Gemini) -->
+            <LinearLayout
+                android:id="@+id/suggestBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_transcript_bubble"
+                android:orientation="vertical"
+                android:padding="8dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="💡 Gợi ý trả lời"
+                        android:textColor="#FFE082"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnCloseSuggest"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="6dp"
+                        android:text="✕"
+                        android:textColor="#9CB0BC"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:maxHeight="130dp"
+                    android:layout_marginTop="3dp">
+
+                    <TextView
+                        android:id="@+id/tvSuggestContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="#F0F6FA"
+                        android:textIsSelectable="true"
+                        android:textSize="12sp" />
+                </ScrollView>
+            </LinearLayout>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
@@ -189,9 +242,22 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Đang lắng nghe chữ Hán từ Doubao..."
+                    android:text="Dịch: Edge Translate (miễn phí)"
                     android:textColor="#9CB0BC"
-                    android:textSize="11sp" />
+                    android:textSize="10.5sp" />
+
+                <TextView
+                    android:id="@+id/btnSuggestLatest"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_chip_inactive"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="💡 Gợi ý"
+                    android:textColor="#FFE082"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnClearTranscript"

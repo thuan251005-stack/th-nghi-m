@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 class TranscriptAdapter(
+    private val onSuggestReply: (TranscriptItem) -> Unit,
     private val onSaveWord: (TranscriptItem) -> Unit,
     private val onSaveError: (TranscriptItem) -> Unit
 ) : RecyclerView.Adapter<TranscriptAdapter.VH>() {
@@ -44,11 +45,12 @@ class TranscriptAdapter(
 
         holder.tvVi.visibility = if (showVi) View.VISIBLE else View.GONE
         holder.tvVi.text = when {
-            item.isTranslating -> "Đang dịch..."
+            item.isTranslating -> "Đang dịch (Edge)..."
             item.vietnamese.isNotBlank() -> item.vietnamese
             else -> ""
         }
 
+        holder.btnSuggestReply.setOnClickListener { onSuggestReply(item) }
         holder.btnSaveWord.setOnClickListener { onSaveWord(item) }
         holder.btnSaveError.setOnClickListener { onSaveError(item) }
     }
@@ -57,6 +59,7 @@ class TranscriptAdapter(
         val tvPinyin: TextView = view.findViewById(R.id.tvPinyin)
         val tvHanzi: TextView = view.findViewById(R.id.tvHanzi)
         val tvVi: TextView = view.findViewById(R.id.tvVietnamese)
+        val btnSuggestReply: TextView = view.findViewById(R.id.btnSuggestReply)
         val btnSaveWord: TextView = view.findViewById(R.id.btnSaveWord)
         val btnSaveError: TextView = view.findViewById(R.id.btnSaveError)
     }
