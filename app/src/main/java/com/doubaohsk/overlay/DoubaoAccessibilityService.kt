@@ -87,10 +87,9 @@ class DoubaoAccessibilityService : AccessibilityService() {
     }
 
     private fun cleanText(s: String): String =
-        s.replace(Regex("[\r\n]+"), " ")
-            .replace(Regex("\s{2,}"), " ")
-            .trim()
-
+    s.replace(Regex("[\\r\\n]+"), " ")
+        .replace(Regex("\\s{2,}"), " ")
+        .trim()
     private fun isCandidate(text: String): Boolean {
         if (text.length < 2 || text.length > 260) return false
         return PinyinHelperUtil.containsEnoughChinese(text, minChars = 2)
